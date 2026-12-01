@@ -42,7 +42,13 @@ export default function PlanningCoordination(p: PageProps): React.ReactElement {
   const matchesStatus = (i: Item): boolean => !selectedStatus ||
     boardStatus(i) === (selectedStatus === "Delayed" ? "At Risk / Delayed" : selectedStatus);
   const months: string[] = [];
-  const startMonth = p.asOf.slice(0, 7);
+  // "All months" must retain delivery history and overdue plans when the
+  // calendar advances, rather than dropping everything before this month.
+  const relevantDates = p.items.flatMap(i => [
+    forecast(i,p.asOf),
+    confirmed(i,p.data,p.asOf) ? i.actual.deliveryDate : null,
+  ]).filter((date): date is string => !!date);
+  const startMonth = [p.asOf.slice(0,7), ...relevantDates.map(date=>date.slice(0,7))].sort()[0];
   const endMonth = `${Math.max(2027, Number(p.asOf.slice(0, 4)))}-12`;
   if (month) months.push(month);
   else {
@@ -59,6 +65,14 @@ export default function PlanningCoordination(p: PageProps): React.ReactElement {
   const actualScope = p.items.filter((i) => inRange(i.actual.deliveryDate) &&
     i.actual.deliveryDate! <= p.asOf && matchesStatus(i));
   const plannedThisMonth = plannedScope.length;
+  const inSelectedWeek = (date:string|null):boolean => !!date && inRange(date) && (!week || weekOf(date)===week);
+  // Union by item (not plan-count minus receipt-count): an early receipt can
+  // belong to a different month from its original plan and still counts once.
+  const requiredScope = p.items.filter(i => matchesStatus(i) && (
+    inSelectedWeek(forecast(i,p.asOf)) ||
+    (confirmed(i,p.data,p.asOf) && inSelectedWeek(i.actual.deliveryDate))
+  ));
+  const outstanding = requiredScope.filter(i=>!confirmed(i,p.data,p.asOf)).length;
   const scope = p.items.filter((i) => inRange(boardDate(i)) && matchesStatus(i));
   const monthLabel = (value: string): string =>
     new Intl.DateTimeFormat("th-TH", { month: "long", year: "numeric", timeZone: "UTC" })
@@ -209,6 +223,7 @@ export default function PlanningCoordination(p: PageProps): React.ReactElement {
       </div>
       <Kpis
         values={[
+          { label: "ค้างส่ง / ต้องส่งทั้งหมด", value: `${outstanding} / ${requiredScope.length}` },
           { label: month ? "แผนส่งมอบเดือนนี้" : "แผนส่งมอบในช่วงที่แสดง", value: plannedThisMonth },
           { label: "Actual Delivered", value: m.delivered },
           { label: "Ready / Waiting Truck", value: m.ready + m.waitingTruck },

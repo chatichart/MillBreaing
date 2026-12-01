@@ -8,6 +8,23 @@ import { curve } from "../src/domain/rules";
 
 afterEach(cleanup);
 
+it('keeps delivered cards from the previous month visible after the calendar rolls forward and shows outstanding / total',()=>{
+  const data=emptyData(),done=makeItem('L-001','LOAD'),pending=makeItem('L-002','LOAD');
+  done.baseline.deliveryDate='2026-12-17';done.actual.deliveryDate='2026-11-27';
+  pending.baseline.deliveryDate='2026-12-22';data.items=[done,pending];
+  render(<PlanningCoordination data={data} items={data.items} asOf="2026-12-01" canWrite user="test" busy={false} onDirty={vi.fn()} openItem={vi.fn()} save={vi.fn()}/>);
+  expect(screen.getByRole('rowheader',{name:/พฤศจิกายน 2569/})).toBeTruthy();
+  expect(screen.getByRole('button',{name:/L-001 ✓ Delivered/})).toBeTruthy();
+  expect(screen.getByText('ค้างส่ง / ต้องส่งทั้งหมด').parentElement!.textContent).toContain('1 / 2');
+  fireEvent.change(screen.getByLabelText('เดือน'),{target:{value:'2026-11'}});
+  expect(screen.getByText('ค้างส่ง / ต้องส่งทั้งหมด').parentElement!.textContent).toContain('0 / 1');
+  fireEvent.change(screen.getByLabelText('เดือน'),{target:{value:'2026-12'}});
+  expect(screen.queryByRole('button',{name:/L-001 ✓ Delivered/})).toBeNull();
+  expect(screen.getByText('ค้างส่ง / ต้องส่งทั้งหมด').parentElement!.textContent).toContain('1 / 2');
+  fireEvent.click(screen.getByRole('button',{name:'แสดงทุกเดือน'}));
+  expect(screen.getByRole('button',{name:/L-001 ✓ Delivered/})).toBeTruthy();
+});
+
 it('shows future delivery as Update Delivery Plan, hides it after Actual and never labels it Delivered early',()=>{
   const data=emptyData(),pending=makeItem('L-002','LOAD'),done=makeItem('L-001','LOAD');
   pending.baseline.deliveryDate='2026-12-22';pending.revisedDeliveryDate='2026-11-27';
